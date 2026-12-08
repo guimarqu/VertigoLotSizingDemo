@@ -1,0 +1,75 @@
+# Vertigo lot sizing demo
+
+Branch-and-price for multi-item capacitated lot sizing with setup times (CLST)
+with [Vertigo.jl](https://github.com/nablarise/Vertigo.jl). The compact model
+is written in JuMP and decomposed by item with `@dantzig_wolfe`. The script
+checks branch-and-price against the compact MIP solved by HiGHS, and fails if
+they disagree.
+
+## The model
+
+Items `i` and periods `t`. The demand `d[i, t]` must be met from production,
+with no initial stock and no backlog. Each period has a capacity, used by
+production (`a[i]` per unit) and by setups (`st[i]` per setup). The cost is
+the setup costs plus the holding costs.
+
+```julia
+@variable(model, x[i in items, t in periods] >= 0)    # production
+@variable(model, s[i in items, t in periods] >= 0)    # stock at the end of t
+@variable(model, y[i in items, t in periods], Bin)    # setup
+@constraint(model, balance[i in items, t in periods], s[i, t-1] + x[i, t] - s[i, t] == d[i, t])
+@constraint(model, setup[i in items, t in periods], x[i, t] <= M[i, t] * y[i, t])
+@constraint(model, capacity[t in periods], sum(a[i] * x[i, t] + st[i] * y[i, t] for i in items) <= C[t])
+
+decomp, _ = @dantzig_wolfe model begin
+    x[i, _] => subproblem(i)
+    s[i, _] => subproblem(i)
+    y[i, _] => subproblem(i)
+    balance[i, _] => subproblem(i)
+    setup[i, _] => subproblem(i)
+    capacity[_] => master()
+end
+```
+
+A column is the production plan of one item over the horizon. Each item has
+exactly one plan. The pricing is a single-item uncapacitated lot sizing
+problem, solved for now as a MIP by HiGHS.
+
+The lot sizing setups `y[i, t]` are not the `setup()` variable of the DML.
+That one opens a copy of a subproblem; here each item always has one plan.
+
+## Requirements
+
+- Julia 1.11 or later.
+- A checkout of Vertigo.jl next to this one, in `../Vertigo`, on `main`.
+  `Project.toml` points at it by path.
+
+## Run
+
+```sh
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
+julia --project=. lotsizing.jl instances/toy_3x6.txt
+julia --project=. lotsizing.jl --help
+```
+
+## Instances
+
+`instances/toy_3x6.txt` has 3 items and 6 periods. It is written by hand, and
+the file documents its own format.
+
+The usual benchmark is the Trigeiro, Thomas and McClain set (Management
+Science 35(3), 1989). I found no public download for it, so it is not included
+yet.
+
+## Known limits
+
+Branch-and-price does not solve the toy instance yet. Vertigo also branches on
+the continuous variables `x` and `s` (Vertigo.jl#159). The run hits the
+10 000-node limit after about 12 minutes without an incumbent, and the script
+reports that it disagrees with the compact model. Expected values on
+`toy_3x6`: compact LP 728.54, root column generation 985.0, optimum 1375.
+
+## Next steps
+
+- A Wagner-Whitin dynamic program as the pricer.
+- The Trigeiro instances.
