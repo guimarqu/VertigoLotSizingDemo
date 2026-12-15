@@ -1,3 +1,4 @@
+using JSON
 using JuMP
 using HiGHS
 using Vertigo
@@ -16,26 +17,29 @@ struct LotSizingInstance
 end
 
 """
-    parse_clst(path) -> LotSizingInstance
+    read_instance(path) -> LotSizingInstance
 
-Read an instance in the format of `instances/`: the numbers of items and
-periods, the capacity of each period, one line per item with its production
-time, setup time, setup cost and holding cost, then one line per item with its
-demand in each period. Lines starting with `#` are comments.
+Read an instance in the JSON format of `instances/`: an object with `name`,
+`capacity` (one value per period), `production_time`, `setup_time`,
+`setup_cost` and `holding_cost` (one value per item), and `demand` (one array
+of periods per item).
 """
-function parse_clst(path)
-    lines = filter(l -> !isempty(l) && !startswith(l, "#"), strip.(readlines(path)))
-    row(k) = parse.(Float64, split(lines[k]))
-    nb_items, nb_periods = Int.(row(1))
-    capacity = row(2)
-    length(capacity) == nb_periods || error("$path: expected $nb_periods capacities")
-    costs = reduce(vcat, permutedims(row(2 + i)) for i in 1:nb_items)
-    demand = reduce(vcat, permutedims(row(2 + nb_items + i)) for i in 1:nb_items)
-    size(demand) == (nb_items, nb_periods) || error("$path: expected $nb_items × $nb_periods demands")
-    return LotSizingInstance(
-        first(splitext(basename(path))), capacity,
-        costs[:, 1], costs[:, 2], costs[:, 3], costs[:, 4], demand,
+function read_instance(path)
+    data = JSON.parsefile(path)
+    per_item(key) = Float64.(data[key])
+    demand = reduce(vcat, permutedims(Float64.(row)) for row in data["demand"])
+    inst = LotSizingInstance(
+        data["name"], Float64.(data["capacity"]),
+        per_item("production_time"), per_item("setup_time"),
+        per_item("setup_cost"), per_item("holding_cost"), demand,
     )
+    nb_items, nb_periods = size(demand)
+    if length(inst.capacity) != nb_periods ||
+       any(v -> length(v) != nb_items,
+           (inst.production_time, inst.setup_time, inst.setup_cost, inst.holding_cost))
+        error("$path: expected $nb_periods capacities and $nb_items values per item")
+    end
+    return inst
 end
 
 # ── Compact formulation ───────────────────────────────────────────────────────
@@ -96,7 +100,7 @@ end
 const USAGE = """
 usage: julia --project=. lotsizing.jl INSTANCE [--log]
 
-  INSTANCE    a file in the format of instances/
+  INSTANCE    a JSON file in the format of instances/
   --log       print the column generation and branch-and-price logs
 """
 
@@ -116,7 +120,7 @@ end
 
 function (@main)(args)
     path, log = parse_args(args)
-    inst = parse_clst(path)
+    inst = read_instance(path)
     println(inst.name, ": ", size(inst.demand, 1), " items, ", size(inst.demand, 2), " periods")
 
     compact = compact_model(inst)

@@ -48,18 +48,33 @@ That one opens a copy of a subproblem; here each item always has one plan.
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
-julia --project=. lotsizing.jl instances/toy_3x6.txt
+julia --project=. lotsizing.jl instances/toy_3x6.json
 julia --project=. lotsizing.jl --help
 ```
 
 ## Instances
 
-`instances/toy_3x6.txt` has 3 items and 6 periods. It is written by hand, and
-the file documents its own format.
+An instance is a JSON object. Per-period arrays have one value per period;
+per-item arrays have one value per item.
 
-The usual benchmark is the Trigeiro, Thomas and McClain set (Management
-Science 35(3), 1989). I found no public download for it, so it is not included
-yet.
+```json
+{
+  "name": "toy_3x6",
+  "capacity": [90, 90, 90, 90, 90, 90],
+  "production_time": [1, 1, 1],
+  "setup_time": [10, 15, 10],
+  "setup_cost": [100, 150, 80],
+  "holding_cost": [1, 2, 1],
+  "demand": [[0, 40, 30, 0, 50, 20], [20, 0, 40, 30, 0, 40], [30, 20, 0, 40, 30, 0]]
+}
+```
+
+- `instances/toy_3x6.json`: 3 items, 6 periods, written by hand.
+- `tr12-30`: 12 items, 30 periods, from MIPLIB 2017 (optimum 130596). It is
+  fetched, not committed. `./tools/fetch_tr12-30.sh` downloads the MPS file
+  and `tools/from_mps.jl` turns it into `instances/tr12-30.json`. The converter
+  reads the structure from the MPS names, and fails if a cost or a time
+  changes over the periods.
 
 ## Known limits
 
@@ -72,4 +87,4 @@ reports that it disagrees with the compact model. Expected values on
 ## Next steps
 
 - A Wagner-Whitin dynamic program as the pricer.
-- The Trigeiro instances.
+- The other Trigeiro instances.
