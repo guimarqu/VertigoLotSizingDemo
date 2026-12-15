@@ -8,7 +8,5 @@ Vertigo = "e0077815-f5e2-4e39-962d-fa928ae7c9d1"
 Vertigo = {path = "../Vertigo"}
 
 [compat]
-# HiGHS.jl 1.27.0 (HiGHS_jll 1.16.0) reports wrong MIP objective values
-# (guimarqu/VertigoCVRPDemo#1); pricing reads them as reduced costs.
-HiGHS = "~1.24.1"
+HiGHS = "1.29"
 julia = "1.11"
