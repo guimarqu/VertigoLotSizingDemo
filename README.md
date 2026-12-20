@@ -233,7 +233,7 @@ Published times come from other machines and are not compared here.
 | The pricer file extends `MOI.get` for its own type | Vertigo checks the solutions of a heuristic on the subproblem model, which a pricer replaces | Vertigo.jl#182 |
 | `run.jl` caps the bound of Vertigo by the cost of the solution | Vertigo keeps the open nodes that a new solution dominates | `ISSUES_DRAFT.md`, 1 |
 | The master uses the primal simplex of HiGHS | With the default, HiGHS sometimes fails on a master LP, and Vertigo stops instead of solving it again | `ISSUES_DRAFT.md`, 2 |
-| A run can end a little after its limit: `branching/guarded_branching.jl` lets each column generation finish | When the time runs out inside one, Vertigo can drop a feasible node and report a wrong `OPTIMAL` | `ISSUES_DRAFT.md`, 4 |
+| A run can end a little after its limit. If the limit cuts the root node, the status is `TIME_LIMIT`, without bound or root LP (`branching/guarded_branching.jl`, `run.jl`) | When the time runs out inside a column generation, Vertigo can report a wrong bound, `INFEASIBLE` or `OPTIMAL` | Vertigo.jl#227 |
 | A node that strong branching calls infeasible is branched on its most fractional setup, by `branching/guarded_branching.jl`. The search can be slower: `F3` has no solution after 150 s | Vertigo probes only with the columns generated so far, so it can drop a feasible node and report a wrong `OPTIMAL` or `INFEASIBLE` | Vertigo.jl#221 |
 | A heuristic is declared `<: Function` | `primal_heuristic` refuses other callable types | `ISSUES_DRAFT.md`, 3 |
 | `root_time_s` is empty in the results | Vertigo does not report the time of the root node | not filed |

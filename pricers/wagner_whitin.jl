@@ -84,7 +84,8 @@ end
 
 # The pricing function of one item. It keeps the model it replaces, only for the
 # check of the solutions of a primal heuristic (see below).
-struct WagnerWhitinPricer{M}
+struct WagnerWhitinPricer{P,M}
+    price::P
     demand::Vector{Float64}
     model::M
 end
@@ -92,21 +93,22 @@ end
 # The variables are in the order x, s, y, with one value per period in each.
 function (pricer::WagnerWhitinPricer)(query)
     production, stock, setup = eachcol(reshape(query.costs, :, 3))
-    value, x, s, y = wagner_whitin(pricer.demand, production, stock, setup)
+    value, x, s, y = pricer.price(pricer.demand, production, stock, setup)
     return OracleAnswer([[x; s; y]], value)
 end
 
 """
-    set_wagner_whitin_pricers!(decomposition, model, inst)
+    set_wagner_whitin_pricers!(decomposition, model, inst; price)
 
-Price every item with `wagner_whitin`. `decomposition` comes from `model`.
+Price every item with `price`, a function like `wagner_whitin`. `decomposition` comes
+from `model`.
 """
-function set_wagner_whitin_pricers!(decomposition, model, inst)
+function set_wagner_whitin_pricers!(decomposition, model, inst; price = wagner_whitin)
     x, s, y = model[:x], model[:s], model[:y]
     for i in axes(inst.demand, 1)
         variables = [x[i, :]; s[i, :]; y[i, :]]
         sp_id, _ = Vertigo.mapped_subproblem_var(decomposition, first(variables))
-        pricer = WagnerWhitinPricer(inst.demand[i, :], sp_models(decomposition)[sp_id])
+        pricer = WagnerWhitinPricer(price, inst.demand[i, :], sp_models(decomposition)[sp_id])
         set_pricer!(pricer, decomposition, variables)
     end
     return nothing

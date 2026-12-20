@@ -61,7 +61,7 @@ Vertigo.Branching.select_branching_variable(
         result = solve(inst, Settings(; pricer, heuristic))
         @test result.status == "OPTIMAL"
         @test result.cost ≈ 1375
-        @test result.output.root_lp_value ≈ 985 rtol = 1e-6
+        @test result.root_lp ≈ 985 rtol = 1e-6
     end
 
     @testset "Wagner-Whitin against the MIP" begin
@@ -152,24 +152,76 @@ Vertigo.Branching.select_branching_variable(
         @test string(solve_example(AlwaysInfeasible()).status) != "OPTIMAL"
     end
 
-    # ISSUES_DRAFT.md, 4: once the time is up, the probes of the root of F1 wrongly find
+    # Vertigo.jl#227. The costs are above the one of an artificial variable, 10000, so
+    # some columns stay out of the master in Phase 0. The pricer makes the time run out
+    # in its `nb_calls`-th call, for every call of the root.
+    @testset "the time limit cuts the root" begin
+        costly = LotSizingInstance("costly", inst.capacity, inst.production_time,
+            inst.setup_time, 100 .* inst.setup_cost, 100 .* inst.holding_cost, inst.demand)
+        optimum, root_lp, time_limit = 137500, 98500, 0.05
+        function cutting_pricer(nb_calls)
+            calls = 0
+            return function (data...)
+                calls += 1
+                if calls == nb_calls
+                    sleep(time_limit)
+                end
+                return wagner_whitin(data...)
+            end
+        end
+        is_true(status, cost, bound) =
+            (isnothing(bound) || bound <= optimum * (1 + 1e-6)) && status != "INFEASIBLE" &&
+            (status != "OPTIMAL" || isapprox(cost, optimum; rtol = 1e-6))
+
+        calls = 0
+        counting(data...) = (calls += 1; wagner_whitin(data...))
+        @test solve_root(costly, Settings(); price = counting).master_lp_obj ≈ root_lp rtol = 1e-6
+        nb_wrong_of_vertigo = 0
+        for heuristic in (true, false), nb_calls in 1:calls
+            settings = Settings(; time_limit, heuristic)
+            result = solve(costly, settings; price = cutting_pricer(nb_calls))
+            @test (result.status, result.bound, result.root_lp) == ("TIME_LIMIT", nothing, nothing)
+            output = result.output
+            nb_wrong_of_vertigo +=
+                !is_true(string(output.status), result.cost, output.best_dual_bound)
+            @test isnothing(solve_root(costly, settings; price = cutting_pricer(nb_calls)))
+        end
+        # The test reaches the bug: what Vertigo itself answers is sometimes wrong.
+        @test nb_wrong_of_vertigo > 0
+        println("root cut in $(2calls) runs, $nb_wrong_of_vertigo wrong answers of Vertigo")
+
+        # Limits from 0 to beyond the end of the root, without help from the pricer.
+        elapsed = @elapsed solve_root(costly, Settings())
+        for time_limit in range(0, 3elapsed; length = 60)
+            settings = Settings(; time_limit)
+            (; status, cost, bound) = solve(costly, settings)
+            @test is_true(status, cost, bound)
+            root = solve_root(costly, settings)
+            @test isnothing(root) || isapprox(root.master_lp_obj, root_lp; rtol = 1e-6)
+        end
+    end
+
+    # Vertigo.jl#227: once the time is up, the probes of the root of F1 wrongly find
     # both children infeasible. `GuardedBranching` lets them run to their end.
     @testset "a node is not dropped when the time is up" begin
         if isfile(fetched("F1"))
             f1 = read_instance(fetched("F1"))
             model = build_model(f1)
-            config = _branch_and_price_config(Settings(), f1, model)
+            guard = _guarded_branching(Settings())
+            config = _branch_and_price_config(Settings(), f1, model, guard)
             decomposition = _decomposition(f1, model, "ww")
             space = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config).workspace
             cg_output = Vertigo.ColGen.run_column_generation(space.ws)
             values = Vertigo.ColGen.master_lp_primal_values(cg_output)
+            node = (; user_data = (; cg_output, branching_var = nothing))
+            select(rule) = Vertigo.Branching.select_branching_variable(rule, space, node, values)
             Vertigo.ColGen.set_deadline!(space.ws, time() - 1)
-            result = Vertigo.Branching.select_branching_variable(
-                config.branching_strategy, space, (; user_data = (; cg_output)), values
-            )
-            # Without the deadline, the probes are right, and the fallback is not needed.
-            @test !Vertigo.ColGen.time_limit_reached(space.ws)
-            @test result.status == Vertigo.Branching.branching_ok
+            @test select(guard.rule).status == Vertigo.Branching.node_infeasible
+            # The root has ended in time: the probes are no longer cut.
+            space.nodes_explored = 1
+            Vertigo.Branching.on_node_evaluated(guard, space, node, cg_output)
+            @test guard.is_root_complete[]
+            @test select(guard.rule).status == Vertigo.Branching.branching_ok
         else
             @test_skip "run tools/fetch_instances.sh"
         end

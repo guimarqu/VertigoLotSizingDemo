@@ -86,24 +86,18 @@ function _gap_pct(cost, value)
     return isnothing(cost) || isnothing(value) ? nothing : 100 * (cost - value) / cost
 end
 
-# If the time ran out in the root node, the master has not converged and its
-# value is no bound.
-function _converged_root_lp(output)
-    is_stopped_at_root = output.nodes_explored <= 1 && string(output.status) == "TIME_LIMIT"
-    return is_stopped_at_root ? nothing : output.root_lp_value
-end
-
 function bench_instance(inst, known, settings, machine)
     time_s = @elapsed result = solve(inst, settings)
     output, cost = result.output, result.cost
-    dual_bound = isfinite(result.bound) ? result.bound : nothing
+    bound = result.bound
+    dual_bound = !isnothing(bound) && isfinite(bound) ? bound : nothing
     _check_against_references(inst, known, result.status, cost, dual_bound)
 
     nb_items, nb_periods = size(inst.demand)
     return (;
         instance = inst.name, n = nb_items, m = nb_periods,
         status = result.status, time_s,
-        root_lp = _converged_root_lp(output),
+        root_lp = result.root_lp,
         root_time_s = nothing,    # not exposed by Vertigo
         dual_bound, primal_bound = cost,
         bks = known.cost, bks_optimal = known.is_optimal,

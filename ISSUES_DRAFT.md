@@ -81,37 +81,17 @@ BranchCutPriceConfig(primal_heuristic = Heuristic())   # TypeError
 **Expected**: any callable is accepted, as `set_pricer!` does for its pricing
 function.
 
-## 4. A time limit inside column generation can give a wrong `OPTIMAL`
-
-When the deadline passes during Phase 0, `run!` (`src/ColGen/coluna.jl`) leaves its
-loop before Phase 1. If artificial variables are still used and the last iteration
-added no column, `new_output` (`src/ColGen/context.jl`) returns `master_infeasible`.
-Only Phase 1 can prove that. The caller trusts the status:
-
-- strong branching drops a node when both probes are "infeasible"
-  (`run_branching_selection`);
-- `evaluate!` cuts off an "infeasible" node before it looks at the time limit. This
-  case was read in the code, not observed.
-
-This is not #221, where the LP probes drop a node without any time limit.
-
-The dropped node no longer counts in `best_dual_bound`. If it was the last one open, the
-status is `OPTIMAL` with a wrong cost.
-
-**Reproduction** (from this demo, after `tools/fetch_instances.sh`): in `run.jl`, pass
-`branching_rules[settings.branching]` without `GuardedBranching`, and run the tests: "a node
-is not dropped when the time is up" fails with `node_infeasible`. In whole runs on `F1`
-with 50 time limits from 0.2 to 1.6 s, 2 ended with `OPTIMAL` and a cost of 40960. The
-optimum is 40854. With `GuardedBranching`, none did.
-
-**Expected**: a run stopped by the time before Phase 1 ends returns `time_limit`, and a
-probe with this status does not count as infeasible.
-
-**In the demo**: `branching/guarded_branching.jl` removes the deadline of column generation
-after the root. The search still stops between two nodes.
-
 ## Already filed
 
+- #227 (open): observed on this demo. Strong branching and the root are both affected.
+  - On `F1`, 2 runs out of 50, with limits from 0.2 to 1.6 s, ended with `OPTIMAL` and a
+    cost of 40960. The optimum is 40854.
+  - On the example with costs 100 times higher, the pricer makes the time run out in each
+    of the 57 calls of the root, with and without heuristic: 114 runs. The bound of
+    branch-and-price was `Inf` in 17 of them. Column generation alone answered `optimal`
+    with a value below the root bound in 30, and `master_infeasible` in 18.
+
+  Workaround in `branching/guarded_branching.jl`, `solve` and `solve_root` (`run.jl`).
 - #221 (open): observed on this demo, without a time limit on column generation. On `F3`,
   in 70 s, the probes called 272 nodes infeasible. Column generation to its end, on both
   sides of one candidate, found 265 of them feasible, 264 with a bound below the published

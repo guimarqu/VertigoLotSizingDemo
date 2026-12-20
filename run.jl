@@ -41,29 +41,35 @@ How to solve an instance:
     log::Bool = false
 end
 
-function _colgen_config(settings)
-    return ColGenConfig(
+function _colgen_config(settings; time_limit)
+    return ColGenConfig(;
         smoothing_alpha = settings.alpha,
         # The default, 1000, could stop before convergence. Only time stops it here.
         max_cg_iterations = 1_000_000,
-        time_limit = settings.time_limit,
+        time_limit,
         silent = !settings.log
     )
 end
 
-function _branch_and_price_config(settings, inst, model)
+function _guarded_branching(settings)
+    rules = Dict(
+        "fractional" => Vertigo.Branching.MostFractionalBranching(),
+        "strong" => Vertigo.Branching.MultiPhaseStrongBranching()
+    )
+    return GuardedBranching(rules[settings.branching])
+end
+
+function _branch_and_price_config(settings, inst, model, guard)
     strategies = Dict(
         "best" => Vertigo.TreeSearch.DualBoundBestFirstStrategy(),
         "depth" => Vertigo.TreeSearch.DepthFirstStrategy()
     )
-    branching_rules = Dict(
-        "fractional" => Vertigo.Branching.MostFractionalBranching(),
-        "strong" => Vertigo.Branching.MultiPhaseStrongBranching()
-    )
     return BranchCutPriceConfig(
-        colgen = _colgen_config(settings),
+        # The limit of the search already applies to the root. After it, each column
+        # generation must end: see `GuardedBranching`.
+        colgen = _colgen_config(settings; time_limit = Inf),
         strategy = strategies[settings.search],
-        branching_strategy = GuardedBranching(branching_rules[settings.branching]),
+        branching_strategy = guard,
         node_limit = typemax(Int),
         time_limit = settings.time_limit,
         log_level = settings.log ? 1 : 0,
@@ -73,10 +79,10 @@ function _branch_and_price_config(settings, inst, model)
 end
 
 # A decomposition is used by one run only: each run builds its own.
-function _decomposition(inst, model, pricer)
+function _decomposition(inst, model, pricer; price = wagner_whitin)
     decomposition = decompose(model)
     if pricer == "ww"
-        set_wagner_whitin_pricers!(decomposition, model, inst)
+        set_wagner_whitin_pricers!(decomposition, model, inst; price)
     elseif pricer != "mip"
         throw(ArgumentError("unknown pricer $pricer"))
     end
@@ -84,36 +90,49 @@ function _decomposition(inst, model, pricer)
 end
 
 """
-    solve_root(inst, settings) -> ColGenOutput
+    solve_root(inst, settings; price) -> Union{Nothing,ColGenOutput}
 
-Column generation alone: the bound of the root node.
+Column generation alone: the bound of the root node, or `nothing` if the time limit
+comes first. `price` replaces `wagner_whitin` in the pricer "ww".
 """
-function solve_root(inst, settings)
-    decomposition = _decomposition(inst, build_model(inst), settings.pricer)
-    optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, _colgen_config(settings))
-    MOI.optimize!(optimizer)
-    return optimizer.output
+function solve_root(inst, settings; price = wagner_whitin)
+    decomposition = _decomposition(inst, build_model(inst), settings.pricer; price)
+    config = _colgen_config(settings; time_limit = settings.time_limit)
+    optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config)
+    elapsed = @elapsed MOI.optimize!(optimizer)
+    # Cut by the time limit, Vertigo can answer `optimal` with the value of its
+    # Phase 1, or `master_infeasible` (Vertigo.jl#227).
+    return elapsed < settings.time_limit ? optimizer.output : nothing
 end
 
 """
-    solve(inst, settings) -> NamedTuple
+    solve(inst, settings; price) -> NamedTuple
 
 Branch-and-price. `cost` is the cost of the plan `x`, `y` as recomputed by
 `check_solution`, or `nothing` without a solution; `bound` and `status` are those
-of Vertigo, corrected as `_capped_bound` says; `output` is the `BPOutput`.
+of Vertigo, corrected as `_capped_bound` says; `root_lp` is the value of the root
+node; `output` is the `BPOutput`, not corrected. `price` is as in `solve_root`.
+
+If the time limit comes before the end of the root node, nothing is proved: the
+status is `"TIME_LIMIT"`, and `bound` and `root_lp` are `nothing`.
 
 Throws an error if the plan is infeasible or if Vertigo reports another cost.
 """
-function solve(inst, settings)
+function solve(inst, settings; price = wagner_whitin)
     model = build_model(inst)
-    decomposition = _decomposition(inst, model, settings.pricer)
-    config = _branch_and_price_config(settings, inst, model)
+    decomposition = _decomposition(inst, model, settings.pricer; price)
+    guard = _guarded_branching(settings)
+    config = _branch_and_price_config(settings, inst, model, guard)
     optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config)
     MOI.optimize!(optimizer)
     output = optimizer.output
+    status, bound, root_lp = "TIME_LIMIT", nothing, nothing
+    if guard.is_root_complete[]
+        status, bound = string(output.status), output.best_dual_bound
+        root_lp = output.root_lp_value
+    end
     if isnothing(output.incumbent)
-        return (; cost = nothing, bound = output.best_dual_bound,
-            status = string(output.status), output, x = nothing, y = nothing)
+        return (; cost = nothing, bound, status, root_lp, output, x = nothing, y = nothing)
     end
     plan(variables) = MOI.get.(optimizer, MOI.VariablePrimal(), variables)
     x, y = plan(model[:x]), plan(model[:y])
@@ -122,15 +141,19 @@ function solve(inst, settings)
     if !isapprox(cost, reported; rtol = 1e-6)
         error("$(inst.name): Vertigo reports a cost of $reported, the plan costs $cost")
     end
-    bound = _capped_bound(output, cost)
-    status = cost - bound <= 1e-6 * cost ? "OPTIMAL" : string(output.status)
-    return (; cost, bound, status, output, x, y)
+    if !isnothing(bound)
+        bound = _capped_bound(bound, cost)
+        if cost - bound <= 1e-6 * cost
+            status = "OPTIMAL"
+        end
+    end
+    return (; cost, bound, status, root_lp, output, x, y)
 end
 
 # Vertigo reports the lowest bound of the open nodes, and keeps the nodes whose
 # bound is above the incumbent open until it evaluates them. Its bound can thus be
 # above the cost of the solution, which is then optimal, with the status TIME_LIMIT.
-_capped_bound(output, cost) = min(output.best_dual_bound, cost)
+_capped_bound(bound, cost) = min(bound, cost)
 
 # ── Command line ──────────────────────────────────────────────────────────────
 
@@ -220,8 +243,8 @@ function main(args)
     output = result.output
     println("status      ", result.status, " in ", round(elapsed; digits = 1), " s, ",
         output.nodes_explored, " nodes")
-    println("root LP     ", something(output.root_lp_value, "-"))
-    println("bound       ", result.bound)
+    println("root LP     ", something(result.root_lp, "-"))
+    println("bound       ", something(result.bound, "-"))
     println("cost        ", something(result.cost, "no solution"))
     if !isnothing(result.x) && nb_periods <= 10
         print_plan(result.x)
