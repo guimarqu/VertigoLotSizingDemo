@@ -129,6 +129,27 @@ end
         @test_throws ArgumentError Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config(wrong))
     end
 
+    # ISSUES_DRAFT.md, 4: once the time is up, the probes of the root of F1 wrongly find
+    # both children infeasible. `CompleteRuns` lets them run to their end.
+    @testset "a node is not dropped when the time is up" begin
+        if isfile(fetched("F1"))
+            f1 = read_instance(fetched("F1"))
+            model = build_model(f1)
+            config = _branch_and_price_config(Settings(), f1, model)
+            decomposition = _decomposition(f1, model, "ww")
+            space = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config).workspace
+            cg_output = Vertigo.ColGen.run_column_generation(space.ws)
+            values = Vertigo.ColGen.master_lp_primal_values(cg_output)
+            Vertigo.ColGen.set_deadline!(space.ws, time() - 1)
+            result = Vertigo.Branching.select_branching_variable(
+                config.branching_strategy, space, (; user_data = (; cg_output)), values
+            )
+            @test result.status == Vertigo.Branching.branching_ok
+        else
+            @test_skip "run tools/fetch_instances.sh"
+        end
+    end
+
     # The published optima tell G30 from tr6-15, which is also called G30b.
     @testset "published optimum of $name" for (name, optimum) in ("G30" => 37809, "tr6-15" => 37721)
         if isfile(fetched(name))

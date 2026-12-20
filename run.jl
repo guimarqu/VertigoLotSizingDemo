@@ -4,6 +4,7 @@
 include("model.jl")
 include("pricers/wagner_whitin.jl")
 include("heuristics/fix_setups.jl")
+include("branching/complete_runs.jl")
 include("tools/read_instance.jl")
 include("tools/check_solution.jl")
 include("tools/reference.jl")
@@ -62,7 +63,7 @@ function _branch_and_price_config(settings, inst, model)
     return BranchCutPriceConfig(
         colgen = _colgen_config(settings),
         strategy = strategies[settings.search],
-        branching_strategy = branching_rules[settings.branching],
+        branching_strategy = CompleteRuns(branching_rules[settings.branching]),
         node_limit = typemax(Int),
         time_limit = settings.time_limit,
         log_level = settings.log ? 1 : 0,
