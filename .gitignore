@@ -1,3 +1,5 @@
 Manifest.toml
 *.log
 instances/tr12-30.json
+tmp/
+results/

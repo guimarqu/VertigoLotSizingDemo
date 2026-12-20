@@ -48,8 +48,8 @@ That one opens a copy of a subproblem; here each item always has one plan.
 
 ```sh
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
-julia --project=. lotsizing.jl instances/toy_3x6.json
-julia --project=. lotsizing.jl --help
+julia --project=. run.jl instances/example.json
+julia --project=. run.jl --help
 ```
 
 ## Instances
@@ -69,7 +69,7 @@ per-item arrays have one value per item.
 }
 ```
 
-- `instances/toy_3x6.json`: 3 items, 6 periods, written by hand.
+- `instances/example.json`: 3 items, 6 periods, written by hand.
 - `tr12-30`: 12 items, 30 periods, from MIPLIB 2017 (optimum 130596). It is
   fetched, not committed. `./tools/fetch_tr12-30.sh` downloads the MPS file
   and `tools/from_mps.jl` turns it into `instances/tr12-30.json`. The converter

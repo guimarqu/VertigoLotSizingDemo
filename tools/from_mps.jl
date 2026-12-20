@@ -6,7 +6,7 @@
 # The MPS names give the structure: x..IILTT production, y..IILTT setup and
 # s...IITT stock of item II in period TT; FL..IITT the flow balance, whose
 # right-hand side is the demand; CCAP01TT the capacity of period TT. The VUB
-# rows (x ≤ M·y) are not read: lotsizing.jl builds its own.
+# rows (x ≤ M·y) are not read: model.jl builds its own.
 using JSON, JuMP
 
 function per_item(values, what)
@@ -72,4 +72,6 @@ function main(args)
     println("wrote ", args[2], ": ", length(inst.demand), " items, ", length(inst.capacity), " periods")
 end
 
-main(ARGS)
+if abspath(PROGRAM_FILE) == @__FILE__
+    main(ARGS)
+end
