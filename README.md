@@ -237,3 +237,9 @@ Published times come from other machines and are not compared here.
 | A node that strong branching calls infeasible is branched on its most fractional setup, by `branching/guarded_branching.jl`. The search can be slower: `F3` has no solution after 150 s | Vertigo probes only with the columns generated so far, so it can drop a feasible node and report a wrong `OPTIMAL` or `INFEASIBLE` | Vertigo.jl#221 |
 | A heuristic is declared `<: Function` | `primal_heuristic` refuses other callable types | `ISSUES_DRAFT.md`, 3 |
 | `root_time_s` is empty in the results | Vertigo does not report the time of the root node | not filed |
+
+## License
+
+MIT, see [LICENSE](LICENSE).
+
+The files that `tools/fetch_instances.sh` downloads are not covered and keep the terms of their authors.
