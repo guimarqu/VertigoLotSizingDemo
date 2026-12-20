@@ -93,23 +93,30 @@ Only Phase 1 can prove that. The caller trusts the status:
 - `evaluate!` cuts off an "infeasible" node before it looks at the time limit. This
   case was read in the code, not observed.
 
+This is not #221, where the LP probes drop a node without any time limit.
+
 The dropped node no longer counts in `best_dual_bound`. If it was the last one open, the
 status is `OPTIMAL` with a wrong cost.
 
 **Reproduction** (from this demo, after `tools/fetch_instances.sh`): in `run.jl`, pass
-`branching_rules[settings.branching]` without `CompleteRuns`, and run the tests: "a node
+`branching_rules[settings.branching]` without `GuardedBranching`, and run the tests: "a node
 is not dropped when the time is up" fails with `node_infeasible`. In whole runs on `F1`
 with 50 time limits from 0.2 to 1.6 s, 2 ended with `OPTIMAL` and a cost of 40960. The
-optimum is 40854. With `CompleteRuns`, none did.
+optimum is 40854. With `GuardedBranching`, none did.
 
 **Expected**: a run stopped by the time before Phase 1 ends returns `time_limit`, and a
 probe with this status does not count as infeasible.
 
-**In the demo**: `branching/complete_runs.jl` removes the deadline of column generation
+**In the demo**: `branching/guarded_branching.jl` removes the deadline of column generation
 after the root. The search still stops between two nodes.
 
 ## Already filed
 
+- #221 (open): observed on this demo, without a time limit on column generation. On `F3`,
+  in 70 s, the probes called 272 nodes infeasible. Column generation to its end, on both
+  sides of one candidate, found 265 of them feasible, 264 with a bound below the published
+  optimum. On `G30`, 12 of 12 were feasible, 4 with such a bound. No wrong final status was
+  seen. Workaround in `branching/guarded_branching.jl`.
 - #182 (open): reproduced. With a pricer, the first solution of a
   `primal_heuristic` throws a `MethodError`. Workaround at the end of
   `pricers/wagner_whitin.jl`.

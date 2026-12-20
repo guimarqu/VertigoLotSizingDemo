@@ -33,6 +33,13 @@ function is_plan_of_value(value, x, s, y, demand, production_cost, stock_cost, s
         all(in((0.0, 1.0)), y) && all(y[x .> 0] .== 1) && isapprox(cost, value; atol = 1e-6)
 end
 
+# Calls every node infeasible, as strong branching can do wrongly (Vertigo.jl#221).
+struct AlwaysInfeasible <: Vertigo.Branching.AbstractBranchingStrategy end
+
+Vertigo.Branching.select_branching_variable(
+    ::AlwaysInfeasible, space, node, ::Dict{MOI.VariableIndex,Float64}
+) = Vertigo.Branching.BranchingResult(Vertigo.Branching.node_infeasible)
+
 @testset "VertigoLotSizingDemo" begin
     inst = read_instance(EXAMPLE)
 
@@ -129,8 +136,24 @@ end
         @test_throws ArgumentError Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config(wrong))
     end
 
+    @testset "a node called infeasible by the branching rule is kept" begin
+        function solve_example(branching_strategy)
+            config = BranchCutPriceConfig(; branching_strategy, node_limit = typemax(Int))
+            decomposition = _decomposition(inst, build_model(inst), "ww")
+            optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config)
+            MOI.optimize!(optimizer)
+            return optimizer.output
+        end
+        output = solve_example(GuardedBranching(AlwaysInfeasible()))
+        @test string(output.status) == "OPTIMAL"
+        @test output.incumbent.obj_value ≈ 1375
+        @test output.best_dual_bound ≈ 1375
+        # The rule alone really drops the root, which is feasible.
+        @test string(solve_example(AlwaysInfeasible()).status) != "OPTIMAL"
+    end
+
     # ISSUES_DRAFT.md, 4: once the time is up, the probes of the root of F1 wrongly find
-    # both children infeasible. `CompleteRuns` lets them run to their end.
+    # both children infeasible. `GuardedBranching` lets them run to their end.
     @testset "a node is not dropped when the time is up" begin
         if isfile(fetched("F1"))
             f1 = read_instance(fetched("F1"))
@@ -144,6 +167,8 @@ end
             result = Vertigo.Branching.select_branching_variable(
                 config.branching_strategy, space, (; user_data = (; cg_output)), values
             )
+            # Without the deadline, the probes are right, and the fallback is not needed.
+            @test !Vertigo.ColGen.time_limit_reached(space.ws)
             @test result.status == Vertigo.Branching.branching_ok
         else
             @test_skip "run tools/fetch_instances.sh"

@@ -137,7 +137,7 @@ Two details matter:
 | `pricers/wagner_whitin.jl` | exact pricer, O(T²) | Wagner and Whitin, *Management Science* 5(1), 1958 |
 | `heuristics/fix_setups.jl` | fixes the setups the master has settled, and optimizes the rest with HiGHS, 5 s at most | a relax-and-fix idea; see Pochet and Wolsey, *Production Planning by Mixed Integer Programming*, 2006 |
 
-`branching/complete_runs.jl` wraps the branching rule of Vertigo, for the reason given in
+`branching/guarded_branching.jl` wraps the branching rule of Vertigo, for the reason given in
 "Known limits". There are no cuts.
 
 ## Run
@@ -233,6 +233,7 @@ Published times come from other machines and are not compared here.
 | The pricer file extends `MOI.get` for its own type | Vertigo checks the solutions of a heuristic on the subproblem model, which a pricer replaces | Vertigo.jl#182 |
 | `run.jl` caps the bound of Vertigo by the cost of the solution | Vertigo keeps the open nodes that a new solution dominates | `ISSUES_DRAFT.md`, 1 |
 | The master uses the primal simplex of HiGHS | With the default, HiGHS sometimes fails on a master LP, and Vertigo stops instead of solving it again | `ISSUES_DRAFT.md`, 2 |
-| A run can end a little after its limit: `branching/complete_runs.jl` lets each column generation finish | When the time runs out inside one, Vertigo can drop a feasible node and report a wrong `OPTIMAL` | `ISSUES_DRAFT.md`, 4 |
+| A run can end a little after its limit: `branching/guarded_branching.jl` lets each column generation finish | When the time runs out inside one, Vertigo can drop a feasible node and report a wrong `OPTIMAL` | `ISSUES_DRAFT.md`, 4 |
+| A node that strong branching calls infeasible is branched on its most fractional setup, by `branching/guarded_branching.jl`. The search can be slower: `F3` has no solution after 150 s | Vertigo probes only with the columns generated so far, so it can drop a feasible node and report a wrong `OPTIMAL` or `INFEASIBLE` | Vertigo.jl#221 |
 | A heuristic is declared `<: Function` | `primal_heuristic` refuses other callable types | `ISSUES_DRAFT.md`, 3 |
 | `root_time_s` is empty in the results | Vertigo does not report the time of the root node | not filed |

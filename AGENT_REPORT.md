@@ -1,7 +1,7 @@
 # Agent report: lot sizing demo
 
 Branch `bks-bench`, Vertigo `bf376be` (not modified), Julia 1.12.2, HiGHS.jl 1.29.1.
-Tests: 440 of 440 pass.
+Tests: 445 of 445 pass.
 
 ## 1. Steps
 
@@ -34,8 +34,8 @@ Choices that differ from the prompt:
 
 | Instance | n × T | Status | Compact LP | Root DW | Bound | Cost | BKS | Gap | Gap to BKS | Nodes | Time |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| toy_3x6 | 3 × 6 | OPTIMAL | 728.5 | 985.0 | 1375.0 | 1375.0 | – | 0.00 % | – | 19 | 0.0 s |
-| tr6-15 | 6 × 15 | OPTIMAL | 13023.8 | 37201.2 | 37721.0 | 37721.0 | 37721.0 | 0.00 % | 0.00 % | 1017 | 36.6 s |
+| toy_3x6 | 3 × 6 | OPTIMAL | 728.5 | 985.0 | 1375.0 | 1375.0 | – | 0.00 % | – | 19 | 0.1 s |
+| tr6-15 | 6 × 15 | OPTIMAL | 13023.8 | 37201.2 | 37721.0 | 37721.0 | 37721.0 | 0.00 % | 0.00 % | 1017 | 88.3 s |
 
 ## 3. Best known solutions
 
@@ -55,10 +55,17 @@ Choices that differ from the prompt:
 | Dominated open nodes are kept, so the bound can exceed the cost | new, draft 1 | `_capped_bound` in `run.jl` |
 | A failure of HiGHS on a master LP stops the run | new, draft 2 | primal simplex, `VERTIGO_HIGHS` in `run.jl` |
 | `primal_heuristic` only accepts a `Function` | new, draft 3 | `FixSetups <: Function` |
-| **Wrong `OPTIMAL` when the time runs out inside column generation** | new, draft 4 | `branching/complete_runs.jl` |
+| **Wrong `OPTIMAL` when the time runs out inside column generation** | new, draft 4 | `branching/guarded_branching.jl` |
+| **Strong branching drops feasible nodes** | #221, observed on `F3` and `G30` | `branching/guarded_branching.jl` |
 
-Draft 4 is the serious one, and it can affect **the other demos** that use strong branching
+Draft 4 and #221 are the serious ones, and they can affect **the other demos** that use strong branching
 with a time limit. `F1` was reported optimal at 40960; its optimum is 40854.
+
+For #221, `GuardedBranching` branches on the most fractional setup when the rule calls a node
+infeasible. On `F3`, the LP probes wrongly dropped 265 of 272 nodes in 70 s. The results here
+were measured again with this guard: the bounds and optima did not change.
+The guard has a cost on `F3`: no solution after 150 s, against 37742 in 45 s without it
+(published optimum 37739). The bounds obtained without it cannot be trusted.
 
 ## 5. Full set
 
@@ -67,18 +74,19 @@ tools/fetch_instances.sh
 JULIA_NUM_THREADS=1 julia --project=. tools/bench.jl --set full --threads 1 --time-limit 1800
 ```
 
-76 instances: 6 `tr`, `G30` and 69 `F`. The worst case is 38 h. With 9 s per instance, 24 were
-solved, so 26 h is a safer upper estimate; the real time should be lower, by how much is not known.
+76 instances: 6 `tr`, `G30` and 69 `F`. The worst case is 38 h. With 9 s per instance, 26 were
+solved, so 25 h is a safer upper estimate; the real time should be lower, by how much is not known.
 
-In this check with 9 s, no run failed, the 24 optima were the published ones, no bound was above a
-published optimum, and `F3` had no solution. The mean gap to the BKS was 0.47 % (75 instances)
+In this check with 9 s, no run failed, the 26 optima were the published ones, no bound was above a
+published optimum, and `F3` had no solution. The mean gap to the BKS was 0.39 % (75 instances)
 and the largest 4.62 %.
 
 ## 6. To check first
 
-1. Draft 4 in `ISSUES_DRAFT.md`, and whether other demos are affected. The workaround does not cover
+1. The slower search on `F3` since the guard for #221; a better fallback may fix it.
+2. Draft 4 in `ISSUES_DRAFT.md`, and whether other demos are affected. The workaround does not cover
    the root node: a limit too short for the root could still call the model infeasible.
-2. Draft 2: the cause inside HiGHS is unknown. The primal simplex had no failure in 10 runs on
+3. Draft 2: the cause inside HiGHS is unknown. The primal simplex had no failure in 10 runs on
    `F2` (the default: 9 of 10) nor in the checks of the full set, which is not a proof.
-3. The source of the `F` optima is a file of a solver, not a paper. We reproduced them all.
-4. The licence of the instances, before anyone commits them.
+4. The source of the `F` optima is a file of a solver, not a paper. We reproduced them all.
+5. The licence of the instances, before anyone commits them.
