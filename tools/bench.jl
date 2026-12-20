@@ -18,7 +18,7 @@ usage: julia --project=. tools/bench.jl --set quick|full|all [options]
   --set all           the 751 instances of Trigeiro et al. and the six tr*
   --only A,B          only these instances of the set
   --threads 1         only 1 is supported
-$SETTINGS_USAGE, per instance (default: 60 for quick, 1800 otherwise)
+$SETTINGS_USAGE, per instance (default: 300 for quick, 1800 otherwise)
 
 All the sets need tools/fetch_instances.sh first.
 """
@@ -240,7 +240,7 @@ function bench_main(args)
     set = pop!(options, "--set", "quick")
     only_names = pop!(options, "--only", nothing)
     threads = pop!(options, "--threads", "1")
-    settings = pop_settings!(options; time_limit = set == "quick" ? 60 : 1800)
+    settings = pop_settings!(options; time_limit = set == "quick" ? 300 : 1800)
     if !isempty(rest) || !isempty(options) || threads != "1" || !(set in ("quick", "full", "all"))
         print(BENCH_USAGE)
         return 1

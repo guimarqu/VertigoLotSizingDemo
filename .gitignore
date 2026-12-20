@@ -1,5 +1,6 @@
 Manifest.toml
 *.log
-instances/tr12-30.json
+instances/trigeiro/
+instances/miplib/
 tmp/
 results/
