@@ -1,13 +1,14 @@
 # Convert a Trigeiro lot sizing instance of MIPLIB (tr12-30) from MPS to the
-# JSON format of instances/.
+# JSON format of `read_instance`.
 #
-#   julia --project=. tools/from_mps.jl tr12-30.mps instances/tr12-30.json
+#   julia --project=. tools/from_mps.jl tr12-30.mps instances/miplib/tr12-30.json
 #
 # The MPS names give the structure: x..IILTT production, y..IILTT setup and
 # s...IITT stock of item II in period TT; FL..IITT the flow balance, whose
 # right-hand side is the demand; CCAP01TT the capacity of period TT. The VUB
 # rows (x ≤ M·y) are not read: model.jl builds its own.
-using JSON, JuMP
+include("../model.jl")
+include("read_instance.jl")
 
 function per_item(values, what)
     for (i, row) in enumerate(eachrow(values))
@@ -48,28 +49,23 @@ function convert_instance(mps_path)
     end
 
     cap(i, t, v) = normalized_coefficient(capacity(t), v(i, t))
-    return (
-        name = first(splitext(basename(mps_path))),
-        capacity = [normalized_rhs(capacity(t)) for t in periods],
-        production_time = per_item([cap(i, t, x) for i in items, t in periods], "production time"),
-        setup_time = per_item([cap(i, t, y) for i in items, t in periods], "setup time"),
-        setup_cost = per_item([coefficient(obj, y(i, t)) for i in items, t in periods], "setup cost"),
-        holding_cost = per_item([coefficient(obj, s(i, t)) for i in items, t in periods], "holding cost"),
-        demand = [[normalized_rhs(con("FL..$(lpad(i, 2, '0'))$(lpad(t, 2, '0'))")) for t in periods]
-                  for i in items],
+    demand(i, t) = normalized_rhs(con("FL..$(lpad(i, 2, '0'))$(lpad(t, 2, '0'))"))
+    return LotSizingInstance(
+        first(splitext(basename(mps_path))),
+        [normalized_rhs(capacity(t)) for t in periods],
+        per_item([cap(i, t, x) for i in items, t in periods], "production time"),
+        per_item([cap(i, t, y) for i in items, t in periods], "setup time"),
+        per_item([coefficient(obj, y(i, t)) for i in items, t in periods], "setup cost"),
+        per_item([coefficient(obj, s(i, t)) for i in items, t in periods], "holding cost"),
+        [demand(i, t) for i in items, t in periods]
     )
 end
 
 function main(args)
     length(args) == 2 || error("usage: julia --project=. tools/from_mps.jl INSTANCE.mps OUTPUT.json")
     inst = convert_instance(args[1])
-    open(args[2], "w") do io
-        # inline_limit keeps each array of items or periods on one line.
-        limit = max(length(inst.capacity), length(inst.demand)) + 1
-        JSON.json(io, inst; pretty=2, inline_limit=limit)
-        println(io)
-    end
-    println("wrote ", args[2], ": ", length(inst.demand), " items, ", length(inst.capacity), " periods")
+    write_instance(args[2], inst)
+    println("wrote ", args[2], ": ", join(size(inst.demand), " items, "), " periods")
 end
 
 if abspath(PROGRAM_FILE) == @__FILE__

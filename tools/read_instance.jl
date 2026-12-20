@@ -26,3 +26,16 @@ function read_instance(path)
     end
     return inst
 end
+
+"Write an instance in the format that `read_instance` reads."
+function write_instance(path, inst)
+    (; name, capacity, production_time, setup_time, setup_cost, holding_cost) = inst
+    data = (; name, capacity, production_time, setup_time, setup_cost, holding_cost,
+        demand = collect.(eachrow(inst.demand)))
+    open(path, "w") do io
+        # inline_limit keeps each array of items or periods on one line.
+        JSON.json(io, data; pretty = 2, inline_limit = maximum(size(inst.demand)) + 1)
+        println(io)
+    end
+    return nothing
+end
