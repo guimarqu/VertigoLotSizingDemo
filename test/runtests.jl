@@ -119,14 +119,14 @@ end
         variables = [vec(model[:x]); vec(model[:s]); vec(model[:y])]
         known = Dict(zip(variables, max.([vec(x); vec(s); round.(vec(y))], 0.0)))
         config(solution) = BranchCutPriceConfig(initial_solution = solution, time_limit = 0.0)
-        optimizer = Vertigo.Optimizer(decomposition, ONE_THREAD_HIGHS, config(known))
+        optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config(known))
         MOI.optimize!(optimizer)
         @test optimizer.output.incumbent.obj_value ≈ 1375
         # The rows of the subproblem are really read: a production without setup.
         model = build_model(inst)
         decomposition = _decomposition(inst, model, "ww")
         wrong = Dict(v => known[w] for (v, w) in zip([vec(model[:x]); vec(model[:s])], variables))
-        @test_throws ArgumentError Vertigo.Optimizer(decomposition, ONE_THREAD_HIGHS, config(wrong))
+        @test_throws ArgumentError Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config(wrong))
     end
 
     # The published optima tell G30 from tr6-15, which is also called G30b.

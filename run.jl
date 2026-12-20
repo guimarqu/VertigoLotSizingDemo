@@ -8,6 +8,14 @@ include("tools/read_instance.jl")
 include("tools/check_solution.jl")
 include("tools/reference.jl")
 
+# The solver of the master, and of the subproblems with the pricer "mip". The primal
+# simplex (4) goes on from the last basis, which stays feasible when columns are
+# added. With the default, a dual simplex, HiGHS sometimes fails on a master LP
+# with an internal error, and Vertigo stops (ISSUES_DRAFT.md, 2).
+const VERTIGO_HIGHS = optimizer_with_attributes(
+    HiGHS.Optimizer, MOI.Silent() => true, "threads" => 1, "simplex_strategy" => 4
+)
+
 # ── Solve ─────────────────────────────────────────────────────────────────────
 
 """
@@ -81,7 +89,7 @@ Column generation alone: the bound of the root node.
 """
 function solve_root(inst, settings)
     decomposition = _decomposition(inst, build_model(inst), settings.pricer)
-    optimizer = Vertigo.Optimizer(decomposition, ONE_THREAD_HIGHS, _colgen_config(settings))
+    optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, _colgen_config(settings))
     MOI.optimize!(optimizer)
     return optimizer.output
 end
@@ -99,7 +107,7 @@ function solve(inst, settings)
     model = build_model(inst)
     decomposition = _decomposition(inst, model, settings.pricer)
     config = _branch_and_price_config(settings, inst, model)
-    optimizer = Vertigo.Optimizer(decomposition, ONE_THREAD_HIGHS, config)
+    optimizer = Vertigo.Optimizer(decomposition, VERTIGO_HIGHS, config)
     MOI.optimize!(optimizer)
     output = optimizer.output
     if isnothing(output.incumbent)
