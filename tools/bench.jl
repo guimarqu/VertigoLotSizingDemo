@@ -90,7 +90,7 @@ function bench_instance(inst, known, settings, machine)
     time_s = @elapsed result = solve(inst, settings)
     output, cost = result.output, result.cost
     bound = result.bound
-    dual_bound = !isnothing(bound) && isfinite(bound) ? bound : nothing
+    dual_bound = isfinite(bound) ? bound : nothing
     _check_against_references(inst, known, result.status, cost, dual_bound)
 
     nb_items, nb_periods = size(inst.demand)
