@@ -4,3 +4,5 @@ instances/trigeiro/
 instances/miplib/
 tmp/
 results/
+benchmark/instances/
+!benchmark/reference/Manifest.toml

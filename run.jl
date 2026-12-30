@@ -2,6 +2,7 @@
 # pricer, the heuristic and the settings; `tools/bench.jl` uses the same `solve`.
 
 include("model.jl")
+include("decomposition.jl")
 include("pricers/wagner_whitin.jl")
 include("heuristics/fix_setups.jl")
 include("branching/guarded_branching.jl")

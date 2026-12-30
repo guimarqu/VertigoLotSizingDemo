@@ -71,6 +71,9 @@ function (heuristic::FixSetups)(master_solution)
     return Dict(zip(heuristic.original, max.(solution, 0.0)))
 end
 
+# Recent versions of Vertigo also give information on the node, not used here.
+(heuristic::FixSetups)(master_solution, _node_info) = heuristic(master_solution)
+
 # Fix each setup to its value in `fixed`, and leave it free where this is `nothing`.
 function _set_domains!(heuristic, fixed)
     for (setup, value) in zip(heuristic.copies, fixed)

@@ -56,7 +56,7 @@ Vertigo.Branching.select_branching_variable(
         @test result.output.best_dual_bound ≈ 1375 rtol = 1e-9
     end
 
-    @testset "example of the README, $pricer, heuristic $heuristic" for pricer in ("ww", "mip"),
+    @testset "example, $pricer, heuristic $heuristic" for pricer in ("ww", "mip"),
             heuristic in (true, false)
         result = solve(inst, Settings(; pricer, heuristic))
         @test result.status == "OPTIMAL"
@@ -186,9 +186,8 @@ Vertigo.Branching.select_branching_variable(
                 !is_true(string(output.status), result.cost, output.best_dual_bound)
             @test isnothing(solve_root(costly, settings; price = cutting_pricer(nb_calls)))
         end
-        # The test reaches the bug: what Vertigo itself answers is sometimes wrong.
-        @test nb_wrong_of_vertigo > 0
-        println("root cut in $(2calls) runs, $nb_wrong_of_vertigo wrong answers of Vertigo")
+        # What Vertigo itself answers is right too, since the fix of Vertigo.jl#227.
+        @test nb_wrong_of_vertigo == 0
 
         # Limits from 0 to beyond the end of the root, without help from the pricer.
         elapsed = @elapsed solve_root(costly, Settings())
@@ -201,8 +200,8 @@ Vertigo.Branching.select_branching_variable(
         end
     end
 
-    # Vertigo.jl#227: once the time is up, the probes of the root of F1 wrongly find
-    # both children infeasible. `GuardedBranching` lets them run to their end.
+    # Before the fix of Vertigo.jl#227, once the time was up, the probes of the root of F1
+    # wrongly found both children infeasible.
     @testset "a node is not dropped when the time is up" begin
         if isfile(fetched("F1"))
             f1 = read_instance(fetched("F1"))
@@ -216,7 +215,7 @@ Vertigo.Branching.select_branching_variable(
             node = (; user_data = (; cg_output, branching_var = nothing))
             select(rule) = Vertigo.Branching.select_branching_variable(rule, space, node, values)
             Vertigo.ColGen.set_deadline!(space.ws, time() - 1)
-            @test select(guard.rule).status == Vertigo.Branching.node_infeasible
+            @test select(guard.rule).status == Vertigo.Branching.branching_ok
             # The root has ended in time: the probes are no longer cut.
             space.nodes_explored = 1
             Vertigo.Branching.on_node_evaluated(guard, space, node, cg_output)

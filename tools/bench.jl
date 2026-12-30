@@ -1,4 +1,4 @@
-# Benchmark: branch-and-price against the best known solutions of `bks.csv`.
+# Benchmark: branch-and-price against the best known solutions of `benchmark/bks.csv`.
 
 using Dates
 using JSON
@@ -40,11 +40,11 @@ const BKS_TOL = 0.5
 """
     read_best_known() -> Dict{String,BestKnown}
 
-Read `instances/bks.csv`, by instance name. Its cells hold no comma.
+Read `benchmark/bks.csv`, by instance name. Its cells hold no comma.
 """
 function read_best_known()
     value(T, cell) = isempty(cell) ? nothing : parse(T, cell)
-    rows = [split(line, ",") for line in eachline(joinpath(INSTANCES, "bks.csv"))]
+    rows = [split(line, ",") for line in eachline(joinpath(@__DIR__, "..", "benchmark", "bks.csv"))]
     return Dict(
         String(row[1]) => BestKnown(row[2], value(Float64, row[3]), value(Bool, row[4]))
         for row in rows[2:end]

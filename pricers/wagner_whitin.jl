@@ -108,7 +108,7 @@ function set_wagner_whitin_pricers!(decomposition, model, inst; price = wagner_w
     for i in axes(inst.demand, 1)
         variables = [x[i, :]; s[i, :]; y[i, :]]
         sp_id, _ = Vertigo.mapped_subproblem_var(decomposition, first(variables))
-        pricer = WagnerWhitinPricer(price, inst.demand[i, :], sp_models(decomposition)[sp_id])
+        pricer = WagnerWhitinPricer(price, inst.demand[i, :], Vertigo.sp_models(decomposition)[sp_id])
         set_pricer!(pricer, decomposition, variables)
     end
     return nothing
