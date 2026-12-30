@@ -1,4 +1,4 @@
-instance,set,bks,optimal,lb,objective_convention,source,source_url,retrieved_on
+instance,set,value,proved,bound,objective_convention,source,source_url,retrieved_on
 tr6-15,tr,37721,true,37721,setup + holding cost; no production cost; no overtime; no initial stock; no backlog,Miller Nemhauser Savelsbergh (2000) CORE DP 2000/39 table 1,https://research.dial.uclouvain.be/bitstreams/ff9424fb-2a44-4ab2-b982-80b3dd5a7a8d/download,2026-12-20
 tr6-30,tr,61746,true,61746,setup + holding cost; no production cost; no overtime; no initial stock; no backlog,Miller Nemhauser Savelsbergh (2000) CORE DP 2000/39 table 1,https://research.dial.uclouvain.be/bitstreams/ff9424fb-2a44-4ab2-b982-80b3dd5a7a8d/download,2026-12-20
 tr12-15,tr,74634,true,74634,setup + holding cost; no production cost; no overtime; no initial stock; no backlog,Miller Nemhauser Savelsbergh (2000) CORE DP 2000/39 table 1,https://research.dial.uclouvain.be/bitstreams/ff9424fb-2a44-4ab2-b982-80b3dd5a7a8d/download,2026-12-20

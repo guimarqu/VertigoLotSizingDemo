@@ -1,7 +1,6 @@
-# Multi-item capacitated lot sizing with setup times (CLST): the compact model
-# and its decomposition by item.
+# Multi-item capacitated lot sizing with setup times (CLST): the instance and the
+# compact model.
 using JuMP
-using Vertigo
 
 struct LotSizingInstance
     name::String
@@ -38,19 +37,4 @@ function build_model(inst)
     @objective(model, Min,
         sum(f[i] * y[i, t] + h[i] * s[i, t] for i in items, t in periods))
     return model
-end
-
-# One subproblem per item: a column is the production plan of one item over the
-# horizon, and each item has exactly one plan. Only the capacity links the items.
-# `setup` is a row of the model above, not the `setup()` annotation of Vertigo.
-function decompose(model)
-    decomposition, _ = @dantzig_wolfe model begin
-        x[i, _] => subproblem(i)
-        s[i, _] => subproblem(i)
-        y[i, _] => subproblem(i)
-        balance[i, _] => subproblem(i)
-        setup[i, _] => subproblem(i)
-        capa[_] => master()
-    end
-    return decomposition
 end
