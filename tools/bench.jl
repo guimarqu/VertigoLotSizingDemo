@@ -78,7 +78,7 @@ end
 const COLUMNS = [
     :instance, :n, :m, :status, :time_s, :root_lp, :root_time_s, :dual_bound,
     :primal_bound, :bks, :bks_optimal, :gap_pct, :gap_to_bks_pct, :nodes,
-    :vertigo_commit, :julia_version, :cpu, :compact_lp,
+    :vertigo_version, :julia_version, :cpu, :compact_lp,
 ]
 
 # Distance from `value` up to `cost`, in percent of `cost`.
@@ -141,10 +141,19 @@ function failed_row(inst, known, machine)
     ))
 end
 
+# The version of Vertigo that runs, with its commit when it is a local checkout.
+function vertigo_version()
+    version, folder = string(pkgversion(Vertigo)), pkgdir(Vertigo)
+    if ispath(joinpath(folder, ".git"))
+        commit = readchomp(`git -C $folder describe --always --dirty --exclude "*"`)
+        return "$version+$commit"
+    end
+    return version
+end
+
 function describe_machine()
-    vertigo = joinpath(@__DIR__, "..", "..", "Vertigo")
     return (;
-        vertigo_commit = readchomp(`git -C $vertigo rev-parse --short HEAD`),
+        vertigo_version = vertigo_version(),
         julia_version = string(VERSION),
         cpu = "$(Sys.CPU_NAME) ($(Sys.ARCH))"
     )
